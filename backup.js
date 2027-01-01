@@ -24,7 +24,7 @@
   }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
-  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); return true; } catch (e) { return false; } }
 
   // raw 来自 rawKeys 名单（导出时就读不回 JSON 的裸串）——原样写回；其余一律重新序列化
   function toStored(v, raw) { return raw ? String(v) : JSON.stringify(v); }
@@ -96,7 +96,7 @@
     var done = 0, failed = 0;
     for (i = 0; i < list.length; i++) {
       var it = list[i];
-      if (it.value === null || it.value === undefined) { lsDel(it.key); done++; }
+      if (it.value === null || it.value === undefined) { if (lsDel(it.key)) done++; else failed++; }
       else if (lsSet(it.key, it.value)) done++;
       else failed++;
     }
@@ -121,14 +121,15 @@
     var o;
     try { o = JSON.parse(raw); } catch (e) { throw err('导入前快照已经读坏了，没法还原。', 'bad_snapshot'); }
     if (!o || !o.data) return null;
-    var n = 0, k;
+    var n = 0, failed = 0, k;
     for (k in o.data) {
       if (!o.data.hasOwnProperty(k) || k === PRE_KEY) continue;
       if (k.indexOf('talentmap_') !== 0) continue;
       var v = o.data[k];
-      if (v === null || v === undefined) lsDel(k); else lsSet(k, String(v));
-      n++;
+      var ok = (v === null || v === undefined) ? lsDel(k) : lsSet(k, String(v));
+      if (ok) n++; else failed++;
     }
+    if (failed) throw err('已还原 ' + n + ' 项，另有 ' + failed + ' 项未能写入或删除。快照仍保留；检查浏览器存储权限和剩余空间后可重试。', 'storage');
     return { restored: n, ts: o.ts || 0 };
   }
 
